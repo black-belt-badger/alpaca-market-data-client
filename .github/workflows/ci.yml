@@ -1,0 +1,52 @@
+name: Verify package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  archive:
+    name: Check metadata and source archive
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: cabal check
+      - run: cabal sdist --ignore-project
+  integration:
+    name: Test with the pinned Market Data API
+    # Private Client CI only checks the archive. Public Client CI requires
+    # the pinned API to be public too. The job token grants no sibling access.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: alpaca-market-data-client
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: black-belt-badger/alpaca-market-data-api
+          ref: 3c4325f99696ae156269bcf967aefa6b943fe0bf
+          path: alpaca-market-data-api
+          persist-credentials: false
+      - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d
+        with:
+          ghc-version: '9.10.3'
+          cabal-version: '3.16.1.0'
+          stack-version: '3.11.1'
+          enable-stack: true
+      - name: Test and verify generated metadata
+        working-directory: alpaca-market-data-client
+        run: |
+          stack --hpack-force test --lock-file error-on-write --ghc-options=-Werror
+          git diff --exit-code -- alpaca-market-data-client.cabal stack.yaml.lock
+      - name: Check that the runner supports isolated loopback peers
+        run: unshare -Urn true
+      - name: Exercise both executable runtimes from the source distribution
+        working-directory: alpaca-market-data-client
+        run: |
+          cabal sdist --ignore-project --output-directory "$RUNNER_TEMP"
+          mkdir ../unpacked
+          tar -xzf "$RUNNER_TEMP"/alpaca-market-data-client-*.tar.gz --strip-components=1 -C ../unpacked
+          cd ../unpacked
+          sh scripts/check-runtimes.sh
