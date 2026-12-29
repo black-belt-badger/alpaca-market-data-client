@@ -1,0 +1,87 @@
+name: alpaca-market-data-client
+version: 0.1.0.0
+synopsis: Read and stream Alpaca market data and corporate actions
+description: |
+  Execute read-only Alpaca market data requests over HTTPS and WebSockets.
+  Replay HTTP replies, SSE chunks or WebSocket frames without credentials.
+  Protocol types and codecs are provided by alpaca-market-data-api.
+  Link executables using live WebSocket or SSE streams with -threaded.
+category: Web, Finance, Network
+github: black-belt-badger/alpaca-market-data-client
+author: Marek Dudek
+maintainer: "Marek Dudek <marek.dudek@gmail.com>"
+copyright: "2026 Marek Dudek"
+license: MIT
+license-file: LICENSE
+tested-with: GHC == 9.10.3
+language: Haskell2010
+ghc-options: -Wall
+extra-doc-files: [README.md, CHANGELOG.md, docs/FIXTURE-PROVENANCE.md, docs/US-STOCKS.md, docs/BASIC-REST.md, docs/EVENTS.md, docs/WEBSOCKETS.md]
+extra-source-files:
+  - package.yaml
+  - cabal.project
+  - stack.yaml
+  - stack.yaml.lock
+  - scripts/check-runtimes.sh
+  - scripts/check-stream-runtime.py
+  - scripts/check-actions-runtime.py
+  - scripts/check-history-runtime.py
+  - scripts/stock_cases.py
+  - scripts/basic_cases.py
+  - scripts/event_cases.py
+  - test/runtime/History.hs
+  - test/runtime/Actions.hs
+  - test/runtime/Stocks.hs
+  - test/runtime/Basic.hs
+  - test/runtime/Events.hs
+  - test/runtime/Main.hs
+  - test/runtime/Market.hs
+  - test/runtime/loopback.c
+dependencies:
+  - base >= 4.20 && < 4.21
+  - alpaca-market-data-api == 0.1.0.0
+  - aeson >= 2.2 && < 2.3
+  - bytestring >= 0.12 && < 0.13
+  - text >= 2.1 && < 2.2
+  - http-types >= 0.12 && < 0.13
+  - containers >= 0.7 && < 0.8
+  - time >= 1.12 && < 1.13
+  - http-client >= 0.7.19 && < 0.8
+library:
+  source-dirs: [src, internal]
+  exposed-modules:
+    - Alpaca.Client
+    - Alpaca.Client.CorporateActions
+    - Alpaca.Client.History
+    - Alpaca.Client.History.Types
+    - Alpaca.Client.Stream
+  other-modules:
+    - Alpaca.Client.Credentials
+    - Alpaca.Client.History.Manager
+    - Alpaca.Client.History.Pacing
+    - Alpaca.Client.History.Pages
+  dependencies:
+    - crypton-connection >= 0.4.6 && < 0.5
+    - http-client-tls >= 0.4 && < 0.5
+    - tls >= 2.6.5 && < 2.8
+    - transformers >= 0.6 && < 0.7
+    - websockets >= 0.13 && < 0.14
+    - zlib >= 0.7.1.1 && < 0.8
+tests:
+  spec:
+    main: Spec.hs
+    source-dirs: [test, internal]
+    other-modules:
+      - HistorySpec
+      - StockSpec
+      - BasicSpec
+      - EventSpec
+      - ActionSpec
+      - PacingSpec
+      - StreamSpec
+      - Alpaca.Client.History.Pacing
+      - Alpaca.Client.History.Pages
+    dependencies:
+      - alpaca-market-data-client
+      - async >= 2.2 && < 2.3
+      - hspec >= 2.11 && < 2.12
