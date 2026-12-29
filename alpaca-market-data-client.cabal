@@ -44,6 +44,8 @@ extra-source-files:
     test/runtime/loopback.c
 extra-doc-files:
     README.md
+    AGENTS.md
+    .agents/workflow-v1.md
     CHANGELOG.md
     docs/FIXTURE-PROVENANCE.md
     docs/US-STOCKS.md

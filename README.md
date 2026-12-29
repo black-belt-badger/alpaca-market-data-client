@@ -11,6 +11,9 @@ replay works with either runtime.
 
 ## Build and test
 
+Before proposing changes, read [Human decisions and agent reviews](AGENTS.md#human-decisions-and-agent-reviews)
+and the [Haskell working agreement v1](.agents/workflow-v1.md).
+
 Use GHC 9.10.3 and Stack 3.11.1 (LTS 24.67, bundled Hpack 0.39.6).
 Both `stack.yaml` and `cabal.project` expect a local sibling named
 `alpaca-market-data-api` at version 0.1.0.0. The Stack lock covers the
