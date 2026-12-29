@@ -16,7 +16,7 @@ license-file: LICENSE
 tested-with: GHC == 9.10.3
 language: Haskell2010
 ghc-options: -Wall
-extra-doc-files: [README.md, CHANGELOG.md, docs/FIXTURE-PROVENANCE.md, docs/US-STOCKS.md, docs/BASIC-REST.md, docs/EVENTS.md, docs/WEBSOCKETS.md]
+extra-doc-files: [README.md, AGENTS.md, .agents/workflow-v1.md, CHANGELOG.md, docs/FIXTURE-PROVENANCE.md, docs/US-STOCKS.md, docs/BASIC-REST.md, docs/EVENTS.md, docs/WEBSOCKETS.md]
 extra-source-files:
   - package.yaml
   - cabal.project
