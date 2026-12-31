@@ -21,5 +21,11 @@ if [[ "$base" == 183634bf9f2515ad0d6c3bdd6af8990fd24864ff ]]; then
         exit 1
     }
     mode=(validate .)
+elif cmp -s <(git --no-replace-objects show "$base:.python-guard.jsonl" |
+    sed 's|"path":"alpaca-market-data-client-0[.]1[.]0[.]0/|"path":"alpaca-market-data-client-0.1.0.1/|g') \
+    <(git --no-replace-objects show :.python-guard.jsonl) &&
+    ! git --no-replace-objects diff --cached --quiet "$base" -- .python-guard.jsonl; then
+    # The patch release changes only the root directory of archived entries.
+    mode=(validate .)
 fi
 exec "$guard" "${mode[@]}" --archive cabal "$2" --archive stack "$3"

@@ -2,7 +2,7 @@
 
 Import `Alpaca.Client` or `Alpaca.Client.History` and the relevant
 `Alpaca.MarketData` modules below. Each `BasicCall` fixes the result type.
-The [pinned API reference](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.0/src/docs/BASIC-REST.md)
+The [pinned API reference](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.1/src/docs/BASIC-REST.md)
 lists the paths, wire fields and limits. See the [chain example](../README.md#read-crypto-options-news-and-screeners).
 
 ```haskell

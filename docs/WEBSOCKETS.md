@@ -1,7 +1,7 @@
 # Stream Basic market data
 
 Use `streamMarketData` from `Alpaca.Client` with an executable linked
-with `-threaded`. The [pinned API guide](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.0/src/docs/WEBSOCKETS.md)
+with `-threaded`. The [pinned API guide](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.1/src/docs/WEBSOCKETS.md)
 describes the typed payloads, optional fields and wire contracts.
 
 | Feed | Production path | Explicit channels exercised with a synthetic peer |
