@@ -405,9 +405,20 @@ In `docs/EVENTS.md`, see **Stream corporate actions** for SSE delivery and recov
 
 ### Packaged runtime checks
 
-- `scripts/check-actions-runtime.py`
-- `test/runtime/Basic.hs`
-- `test/runtime/Events.hs`
-- `test/runtime/History.hs`
-- `test/runtime/Main.hs`
-- `test/runtime/Stocks.hs`
+`scripts/CheckRuntimes.hs` builds the external consumers with the locked
+Stack plan, sequences the default and threaded runtimes in private scratch
+directories, and checks the ordinary validation and replay output. The
+shell launcher enters the loopback namespace before invoking it.
+
+| Runtime | External consumer | Independent Python evidence |
+| --- | --- | --- |
+| History | `test/runtime/History.hs` with `Basic.hs`, `Events.hs` and `Stocks.hs` | `scripts/check-history-runtime.py` and the three case modules check REST requests, responses and pagination. |
+| Stream | `test/runtime/Main.hs` and `test/runtime/Market.hs` | `scripts/check-stream-runtime.py` checks the TLS and WebSocket exchanges and session outcomes. |
+| Actions | `test/runtime/Actions.hs` | `scripts/check-actions-runtime.py` checks the SSE request and event transcripts. |
+
+The three Python scripts retain their no-argument entry points for the
+Demo. Each hands off to the Haskell launcher, which calls the Python
+oracle only for the wire phase. The Demo reconciles the resulting
+`PASS` rows against its packaged REST, WebSocket and SSE inventories.
+Keep the independent wire fixtures and assertions in the Client with
+the runtime consumers they exercise.

@@ -1,16 +1,15 @@
 """Independent HTTPS peer for the installed corporate action reader. Synthetic data only."""
 
 import json
+import os
 from pathlib import Path
-import shutil
 import socket
 import ssl
 import subprocess
-import tempfile
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-STACK = ["stack", "--stack-yaml", ROOT / "stack.yaml", "--lock-file", "error-on-write"]
 HOST = "stream.data.alpaca.markets"
 PATH = "/v1beta1/events/corporate-actions"
 STAMP = "2024-02-03T00:00:00.123456789Z"
@@ -26,21 +25,6 @@ QUOTA = (b"Date: Tue, 14 Nov 2023 22:13:20 GMT\r\nX-RateLimit-Reset: 1700000004\
          b"X-RateLimit-Remaining: 0\r\n")
 SUCCESS = "Right ()"
 PROXY = "http://test:CONFIG_MARKER@proxy.invalid:8080"
-
-
-def build(work, mode):
-    sources = ROOT / "test" / "runtime"
-    shutil.copy(sources / "loopback.c", work)
-    exe = work / mode
-    subprocess.run(STACK + [
-        "exec", "--", "ghc", "-Wall", "-Werror", "-static", "-rtsopts", "-i", "-hide-all-packages",
-        "-package", "base", "-package", "bytestring", "-package", "time", "-package", "text",
-        "-package", "alpaca-market-data-api", "-package", "alpaca-market-data-client",
-        "-outputdir", work / "obj", *(["-threaded"] if mode == "threaded" else []),
-        sources / "Actions.hs", work / "loopback.c",
-        "-optl-Wl,--wrap=getaddrinfo,--wrap=socket,--wrap=connect", "-o", exe,
-    ], cwd=ROOT, check=True)
-    return exe
 
 
 def server(work):
@@ -148,22 +132,6 @@ def request(peer, query, last):
     assert headers[b"APCA-API-SECRET-KEY"] == b"test-secret"
     assert data.count(b"test-id") == data.count(b"test-secret") == 1
     assert headers.get(b"Last-Event-Id") == (cursor(last).encode() if last else None)
-
-
-def bad_proxy(exe, mode):
-    failure = "ActionTransportError" if mode == "threaded" else "ActionRequiresThreadedRuntime"
-    expected = ["ActionResult <redacted> Left " + reason for reason in
-                ("InvalidActionRequest", failure, failure)]
-    for scenario in ("bad-proxy", "bad-proxy-budget"):
-        for name, value in (("HTTPS_PROXY", PROXY.replace("http:", "https:")),
-                            ("https_proxy", PROXY + "/path"),
-                            ("http_proxy", PROXY.replace("8080", "badport"))):
-            # With no PEER_PORT the linker wrappers also fail on any network entry.
-            result = subprocess.run([exe, scenario], cwd=exe.parent, env={name: value},
-                                    capture_output=True, text=True, timeout=2)
-            assert result.returncode == 0 and not result.stderr, (mode, scenario, name)
-            assert result.stdout.splitlines() == expected, (mode, scenario, name)
-            print("PASS", mode, scenario, name, "redacted without network entry", flush=True)
 
 
 def run(exe, ctx, cert, scenario, attempts, expected, minimum=0):
@@ -309,22 +277,16 @@ def exercise(exe, ctx, cert, empty):
 def main():
     if not __debug__ or [name for _, name in socket.if_nameindex()] != ["lo"]:
         raise RuntimeError("run in a loopback-only network namespace with assertions enabled")
-    subprocess.run(STACK + ["build", "alpaca-market-data-client:lib", "--ghc-options=-Werror"],
-                   cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".stack-work") as directory:
-        work = Path(directory)
-        for mode in ("default", "threaded"):
-            exe = build(work, mode)
-            result = subprocess.run([exe, "+RTS", "-M48m", "-RTS"], cwd=work, env={},
-                                    capture_output=True, text=True, timeout=10)
-            assert result.returncode == 0 and not result.stderr, result
-            assert result.stdout.splitlines() == ["opened", "1 redemption_corporateaction_event Update"]
-            print("PASS", mode, "validation and replay without network entry", flush=True)
-            bad_proxy(exe, mode)
-        ctx, cert = server(work)
-        empty = work / "empty.pem"
-        empty.touch()
-        exercise(exe, ctx, cert, empty)
+    if len(sys.argv) == 1:
+        os.chdir(ROOT)
+        os.execvp("runghc", ["runghc", "-Wall", "-Werror", "scripts/CheckRuntimes.hs", "actions"])
+    if sys.argv[1] != "--prepared" or len(sys.argv) != 4:
+        raise SystemExit("Use scripts/check-runtimes.sh to launch the runtime suite")
+    work, exe = map(Path, sys.argv[2:4])
+    ctx, cert = server(work)
+    empty = work / "empty.pem"
+    empty.touch()
+    exercise(exe, ctx, cert, empty)
 
 
 if __name__ == "__main__":

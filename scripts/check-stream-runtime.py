@@ -5,39 +5,21 @@ import calendar
 import hashlib
 import itertools
 import json
+import os
 from pathlib import Path
-import shutil
 import socket
 import ssl
 import struct
 import subprocess
-import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "stream.data.alpaca.markets"
-STACK = ["stack", "--stack-yaml", ROOT / "stack.yaml", "--lock-file", "error-on-write"]
 MARKETS = {
     "stock": ("/v2/iex", "AAPL"),
     "crypto": ("/v1beta3/crypto/us", "BTC/USD"),
     "test": ("/v2/test", "FAKEPACA"),
 }
-
-
-def build(work, mode, source="Main"):
-    sources = ROOT / "test" / "runtime"
-    # GHC may put C objects next to the input file.
-    shutil.copy(sources / "loopback.c", work)
-    flags = ["-threaded"] if mode == "threaded" else []
-    exe = work / (source + "-" + mode)
-    deps = ["-package", "containers", "-package", "text", "-package", "time"] if source == "Market" else []
-    subprocess.run(STACK + [
-        "exec", "--", "ghc", "-Wall", "-Werror", "-i", "-static", "-hide-all-packages",
-        "-package", "base", "-package", "alpaca-market-data-api",
-        "-package", "alpaca-market-data-client", *deps, "-outputdir", work / (source + "-obj"),
-        *flags, sources / (source + ".hs"), work / "loopback.c",
-        "-optl-Wl,--wrap=getaddrinfo,--wrap=socket,--wrap=connect", "-o", exe,
-    ], cwd=ROOT, check=True)
-    return exe
 
 
 def server(work):
@@ -543,21 +525,16 @@ def option_peer(s, scenario):
 
 
 def main():
-    if not __debug__:
-        raise RuntimeError("run without Python optimization to enable assertions")
-    subprocess.run(STACK + ["build", "alpaca-market-data-client:lib", "--ghc-options=-Werror"],
-                   cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".stack-work") as tmp:
-        work = Path(tmp)
-        for mode in ("default", "threaded"):
-            exe = build(work, mode)
-            result = subprocess.run([exe], cwd=work, env={}, capture_output=True, text=True, timeout=10)
-            assert result.returncode == 0 and not result.stderr, result
-            assert result.stdout.splitlines() == [
-                mode, "Subscribed", "Right ()", "Subscribed", "bar", "Right ()",
-            ], result
-            print(f"PASS {mode} validation, runtime and replay, no network entry")
-        ctx, cert = server(work)
+    if not __debug__ or [name for _, name in socket.if_nameindex()] != ["lo"]:
+        raise RuntimeError("run in a loopback-only network namespace with assertions enabled")
+    if len(sys.argv) == 1:
+        os.chdir(ROOT)
+        os.execvp("runghc", ["runghc", "-Wall", "-Werror", "scripts/CheckRuntimes.hs", "stream"])
+    if sys.argv[1] != "--prepared" or len(sys.argv) != 5:
+        raise SystemExit("Use scripts/check-runtimes.sh to launch the runtime suite")
+    work, exe = map(Path, sys.argv[2:4])
+    ctx, cert = server(work)
+    if sys.argv[4] == "basic":
         empty = work / "empty.pem"
         empty.touch()
         check_peer(exe, ctx, empty, "stock", "untrusted", ["Left StreamHandshakeFailed"])
@@ -566,65 +543,63 @@ def main():
         check_peer(exe, ctx, cert, "stock", "throw", ["Subscribed", "listener exception"])
         for market in MARKETS:
             check_peer(exe, ctx, cert, market, "bar", ["Subscribed", "bar", "Right ()"])
-        for mode in ("default", "threaded"):
-            exe = build(work, mode, "Market")
-            result = subprocess.run([exe], cwd=work, env={}, capture_output=True, text=True, timeout=10)
-            assert (result.returncode, result.stdout, result.stderr) == (0, "Right ()\nRight ()\n", ""), result
-            print(f"PASS {mode} typed validation, runtime and replay, no network entry")
+        return
+    if sys.argv[4] != "typed":
+        raise SystemExit("Unknown stream phase")
+    for market in TYPED_MARKETS:
+        peer, expected = matrix(market)
+        check_connections(exe, ctx, cert, market, "matrix", [peer], expected)
+    for scenario in ("drop", "slow"):
+        check_connections(exe, ctx, cert, "options", "options-reconnect",
+                          [lambda s: option_peer(s, scenario), lambda s: option_peer(s, "restored")],
+                          ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
+    check_connections(exe, ctx, cert, "options", "cancel",
+                      [lambda s: option_peer(s, "cancel"), lambda s: option_peer(s, "stop")],
+                      ["cancelled and released", "Right ()"])
+    for scenario, failure in {
+        "key": "(StreamRejected InvalidCredentials)",
+        "entitlement": "(StreamRejected InsufficientEntitlement)",
+        "snapshot": "SubscriptionMismatch",
+        "text": "InvalidStreamFrame",
+        "malformed": "InvalidStreamFrame",
+        "oversized": "InvalidStreamFrame",
+    }.items():
+        check_connections(exe, ctx, cert, "options", scenario, [lambda s: option_peer(s, scenario)],
+                          ["Left " + failure])
+    check_connections(exe, ctx, cert, "iex", "update", [update_peer, restored_peer],
+                      ["auth", "ack-old", "old trade", "ack-removal", "limit",
+                       "ack-new", "gap", "auth", "ack-restored", "Right ()"])
+    check_connections(exe, ctx, cert, "iex", "cancel",
+                      [lambda s: cancel_peer(s, stop=False), lambda s: cancel_peer(s, stop=True)],
+                      ["cancelled and released", "Right ()"])
+    for cut in ("boundary", "frame", "record"):
+        check_connections(exe, ctx, cert, "iex", "drop-" + cut,
+                          [lambda s: drop_peer(s, restored=False, cut=cut),
+                           lambda s: drop_peer(s, restored=True)],
+                          ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
+    for cut in ("eof", "header", "body", "reset", "alert", "server-hello-eof", "server-hello-alert"):
+        peers = [lambda s: drop_peer(s, restored=False), None]
+        expected = ["auth", "ack-old", "gap"]
+        if cut.endswith("alert"):
+            expected += ["Left StreamHandshakeFailed"]
+        else:
+            peers += [lambda s: drop_peer(s, restored=True)]
+            expected += ["gap", "auth", "ack-restored", "Right ()"]
+        check_connections(exe, ctx, cert, "iex", "drop-tls-" + cut, peers, expected,
+                          raw_peer=lambda s: interrupt_tls_handshake(s, ctx, cut))
+    failures = {
+        "key": ["Left (StreamRejected InvalidCredentials)"],
+        "connections": ["Left (StreamRejected ConnectionLimitExceeded)"],
+        "entitlement": ["Left (StreamRejected InsufficientEntitlement)"],
+        "snapshot": ["Left SubscriptionMismatch"],
+        "binary": ["Left InvalidStreamFrame"],
+        "oversized": ["Left InvalidStreamFrame"],
+        "auth-timeout": ["gap", "Right ()"],
+        "ack-timeout": ["gap", "Right ()"],
+    }
+    for scenario, expected in failures.items():
+        check_connections(exe, ctx, cert, "iex", scenario, [lambda s: fail_peer(s, scenario)], expected)
 
-        for market in TYPED_MARKETS:
-            peer, expected = matrix(market)
-            check_connections(exe, ctx, cert, market, "matrix", [peer], expected)
-        for scenario in ("drop", "slow"):
-            check_connections(exe, ctx, cert, "options", "options-reconnect",
-                              [lambda s: option_peer(s, scenario), lambda s: option_peer(s, "restored")],
-                              ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
-        check_connections(exe, ctx, cert, "options", "cancel",
-                          [lambda s: option_peer(s, "cancel"), lambda s: option_peer(s, "stop")],
-                          ["cancelled and released", "Right ()"])
-        for scenario, failure in {
-            "key": "(StreamRejected InvalidCredentials)",
-            "entitlement": "(StreamRejected InsufficientEntitlement)",
-            "snapshot": "SubscriptionMismatch",
-            "text": "InvalidStreamFrame",
-            "malformed": "InvalidStreamFrame",
-            "oversized": "InvalidStreamFrame",
-        }.items():
-            check_connections(exe, ctx, cert, "options", scenario, [lambda s: option_peer(s, scenario)],
-                              ["Left " + failure])
-        check_connections(exe, ctx, cert, "iex", "update", [update_peer, restored_peer],
-                          ["auth", "ack-old", "old trade", "ack-removal", "limit",
-                           "ack-new", "gap", "auth", "ack-restored", "Right ()"])
-        check_connections(exe, ctx, cert, "iex", "cancel",
-                          [lambda s: cancel_peer(s, stop=False), lambda s: cancel_peer(s, stop=True)],
-                          ["cancelled and released", "Right ()"])
-        for cut in ("boundary", "frame", "record"):
-            check_connections(exe, ctx, cert, "iex", "drop-" + cut,
-                              [lambda s: drop_peer(s, restored=False, cut=cut),
-                               lambda s: drop_peer(s, restored=True)],
-                              ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
-        for cut in ("eof", "header", "body", "reset", "alert", "server-hello-eof", "server-hello-alert"):
-            peers = [lambda s: drop_peer(s, restored=False), None]
-            expected = ["auth", "ack-old", "gap"]
-            if cut.endswith("alert"):
-                expected += ["Left StreamHandshakeFailed"]
-            else:
-                peers += [lambda s: drop_peer(s, restored=True)]
-                expected += ["gap", "auth", "ack-restored", "Right ()"]
-            check_connections(exe, ctx, cert, "iex", "drop-tls-" + cut, peers, expected,
-                              raw_peer=lambda s: interrupt_tls_handshake(s, ctx, cut))
-        failures = {
-            "key": ["Left (StreamRejected InvalidCredentials)"],
-            "connections": ["Left (StreamRejected ConnectionLimitExceeded)"],
-            "entitlement": ["Left (StreamRejected InsufficientEntitlement)"],
-            "snapshot": ["Left SubscriptionMismatch"],
-            "binary": ["Left InvalidStreamFrame"],
-            "oversized": ["Left InvalidStreamFrame"],
-            "auth-timeout": ["gap", "Right ()"],
-            "ack-timeout": ["gap", "Right ()"],
-        }
-        for scenario, expected in failures.items():
-            check_connections(exe, ctx, cert, "iex", scenario, [lambda s: fail_peer(s, scenario)], expected)
 
 
 if __name__ == "__main__":
