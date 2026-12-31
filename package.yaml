@@ -1,5 +1,5 @@
 name: alpaca-market-data-client
-version: 0.1.0.0
+version: 0.1.0.1
 synopsis: Read and stream Alpaca market data and corporate actions
 description: |
   Execute read-only Alpaca market data requests over HTTPS and WebSockets.
@@ -44,7 +44,7 @@ extra-source-files:
   - test/runtime/loopback.c
 dependencies:
   - base >= 4.20 && < 4.21
-  - alpaca-market-data-api == 0.1.0.0
+  - alpaca-market-data-api == 0.1.0.1
   - aeson >= 2.2 && < 2.3
   - bytestring >= 0.12 && < 0.13
   - text >= 2.1 && < 2.2

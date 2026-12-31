@@ -5,7 +5,7 @@ cabal-version: 1.18
 -- see: https://github.com/sol/hpack
 
 name:           alpaca-market-data-client
-version:        0.1.0.0
+version:        0.1.0.1
 synopsis:       Read and stream Alpaca market data and corporate actions
 description:    Execute read-only Alpaca market data requests over HTTPS and WebSockets.
                 Replay HTTP replies, SSE chunks or WebSocket frames without credentials.
@@ -80,7 +80,7 @@ library
   ghc-options: -Wall
   build-depends:
       aeson ==2.2.*
-    , alpaca-market-data-api ==0.1.0.0
+    , alpaca-market-data-api ==0.1.0.1
     , base ==4.20.*
     , bytestring ==0.12.*
     , containers ==0.7.*
@@ -115,7 +115,7 @@ test-suite spec
   ghc-options: -Wall
   build-depends:
       aeson ==2.2.*
-    , alpaca-market-data-api ==0.1.0.0
+    , alpaca-market-data-api ==0.1.0.1
     , alpaca-market-data-client
     , async ==2.2.*
     , base ==4.20.*

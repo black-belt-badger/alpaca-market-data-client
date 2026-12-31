@@ -4,7 +4,7 @@ Read US stock, crypto, option and event contract data, look up corporate
 actions, search news, run screeners and stream minute bars and corporate
 action changes in Haskell. This package runs REST, WebSocket and
 server-sent event (SSE) sessions. It reuses the wire types and decoders in
-[alpaca-market-data-api](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.0).
+[alpaca-market-data-api](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.1).
 Existing `Alpaca.Client` imports still work. **Link your executable with
 `-threaded` to call `streamMarketData`, `streamBars` or `streamCorporateActions`.** Offline
 replay works with either runtime.
@@ -16,7 +16,7 @@ and the [Haskell working agreement v1](.agents/workflow-v1.md).
 
 Use GHC 9.10.3 and Stack 3.11.1 (LTS 24.67, bundled Hpack 0.39.6).
 Both `stack.yaml` and `cabal.project` expect a local sibling named
-`alpaca-market-data-api` at version 0.1.0.0. The Stack lock covers the
+`alpaca-market-data-api` at version 0.1.0.1. The Stack lock covers the
 snapshot and extra dependencies. It cannot pin a local directory.
 
 Use the exact API revision below, including when building from an unpacked
@@ -25,7 +25,7 @@ local API clone containing that commit. Run these commands from the Client
 directory with an unused destination.
 
 ```sh
-api_rev=3c4325f99696ae156269bcf967aefa6b943fe0bf
+api_rev=3c1efae72169b2e2447571ecb8dfd278afb20bda
 mkdir ../alpaca-market-data-api &&
   git -C "$API_REPO" archive "$api_rev" | tar -xf - -C ../alpaca-market-data-api
 ```
@@ -74,8 +74,8 @@ the sibling names used by the application project.
 
 ```sh
 mkdir alpaca-market-data-api alpaca-market-data-client
-tar -xzf alpaca-market-data-api-0.1.0.0.tar.gz --strip-components=1 -C alpaca-market-data-api
-tar -xzf alpaca-market-data-client-0.1.0.0.tar.gz --strip-components=1 -C alpaca-market-data-client
+tar -xzf alpaca-market-data-api-0.1.0.1.tar.gz --strip-components=1 -C alpaca-market-data-api
+tar -xzf alpaca-market-data-client-0.1.0.1.tar.gz --strip-components=1 -C alpaca-market-data-client
 ```
 
 Set the paths in the application's `cabal.project` as follows.
@@ -91,7 +91,7 @@ GHC directly, use the same flag at link time.
 executable bars
   main-is: Main.hs
   default-language: Haskell2010
-  build-depends: base, alpaca-market-data-api == 0.1.0.0, alpaca-market-data-client == 0.1.0.0
+  build-depends: base, alpaca-market-data-api == 0.1.0.1, alpaca-market-data-client == 0.1.0.1
   ghc-options: -threaded
 ```
 
@@ -383,11 +383,9 @@ MIT licensed. Marek Dudek directed the project. OpenAI Codex wrote the initial i
 ## Verification
 
 Edit `package.yaml` and regenerate `alpaca-market-data-client.cabal` with
-Hpack 0.39.6. CI checks package metadata and archive creation while the
-Client is private. Run the full checks locally with the pinned sibling.
-When the Client is public, CI also runs the locked tests and all packaged
-runtime checks. That job requires the API to be publicly readable at the
-pin above. The Client repository token cannot read a private sibling.
+Hpack 0.39.6. CI checks package metadata and archive creation. The
+public integration job runs the locked tests and packaged runtime checks
+with the API at the pin above. The same checks can run locally.
 
 ## Files in the source distribution
 
@@ -439,6 +437,6 @@ to the full comparison commit and `OUT` to an absolute output directory.
 ```sh
 cabal sdist --ignore-project --output-directory "$OUT/cabal"
 stack --system-ghc --no-install-ghc --lock-file=error-on-write sdist . --tar-dir "$OUT/stack"
-archive=alpaca-market-data-client-0.1.0.0.tar.gz
+archive=alpaca-market-data-client-0.1.0.1.tar.gz
 bash scripts/check-python.sh "$BASE" "$OUT/cabal/$archive" "$OUT/stack/$archive"
 ```

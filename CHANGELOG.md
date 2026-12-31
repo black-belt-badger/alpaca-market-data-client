@@ -1,4 +1,8 @@
-# 0.1.0.0 (unreleased)
+# 0.1.0.1
+
+Return a sanitized `HistoryTransportError` on fetch after invalid REST proxy setup. Keep existing constructors and preserve cancellation.
+
+# 0.1.0.0
 
 - Execute and replay Basic indicative options, news and Kalshi WebSockets through the typed session. Indicative options use binary MessagePack controls, commands and data with nanosecond timestamps.
 - Apply Basic subscription validation to the legacy minute-bar entry points. Validate REST and SSE response framing before accepting complete bodies.

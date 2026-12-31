@@ -2,9 +2,11 @@
 
 module HistorySpec (spec) where
 
+import Control.Exception (bracket)
 import qualified Data.ByteString as BS
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
+import System.Environment (lookupEnv, setEnv, unsetEnv)
 import Test.Hspec
 
 import Alpaca.Client.History
@@ -60,6 +62,15 @@ spec = describe "historical bars" $ do
   it "requires credentials for live stocks before opening a connection" $ do
     client <- newHistoryClient Nothing
     fetchBars client 1 stocks `shouldReturn` Left MissingHistoryCredentials
+  it "returns a typed setup failure for an invalid proxy without opening a connection" $
+    bracket (lookupEnv "https_proxy") (maybe (unsetEnv "https_proxy") (setEnv "https_proxy")) $ \_ -> do
+      setEnv "https_proxy" "https://example.invalid:8000"
+      budget <- newHistoryBudget 1 >>= either (fail . show) pure
+      let request = CryptoBars Us (MarketQuery ["BTC/USD"] Nothing Nothing Nothing Nothing Nothing) Day
+      defaultClient <- newHistoryClient Nothing
+      sharedClient <- newHistoryClientWithBudget budget Nothing
+      mapM_ (\client -> fetchBars client 1 request `shouldReturn` Left HistoryTransportError)
+        [defaultClient, sharedClient]
   it "surfaces quota metadata without exposing raw headers or response text" $ do
     let reply = HistoryReply 429 [("x-ratelimit-limit","200"), ("X-RateLimit-Remaining","0"),
                                   ("X-RateLimit-Reset","1780000000")] "untrusted"

@@ -19,13 +19,14 @@ module Alpaca.Client.History
   ) where
 
 import qualified Codec.Compression.Zlib.Internal as Zlib
-import Control.Exception (Handler (..), IOException, catches, mask_)
+import Control.Exception (Handler (..), IOException, catches, mask_, throwIO)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as Char8
 import qualified Data.ByteString.Lazy as Lazy
 import Data.Char (toLower)
 import qualified Network.HTTP.Client as HTTP
+import qualified Network.HTTP.Client.Internal as HTTPInternal
 import Network.HTTP.Types (ResponseHeaders, statusCode)
 import Network.TLS (TLSException)
 import System.Timeout (timeout)
@@ -40,10 +41,12 @@ import Alpaca.MarketData.Common (BarsPage)
 -- | Reuse the connection pool and request budget across calls and threads.
 -- Use 'Just' credentials for all families. Only historical crypto GETs
 -- also accept 'Nothing'.
-data HistoryClient = HistoryClient HistoryBudget HTTP.Manager (Maybe Credentials)
+data HistoryClient = HistoryClient HistoryBudget (Either HistoryError HTTP.Manager) (Maybe Credentials)
 
 -- | Allocate an independent budget of 180 requests per rolling minute and
--- a TLS manager. Making a client sends no network requests.
+-- a TLS manager. Making a client sends no network requests. If setup fails,
+-- fetches return 'HistoryTransportError'. Create a new client after fixing
+-- the settings.
 newHistoryClient :: Maybe Credentials -> IO HistoryClient
 newHistoryClient credentials = do
   budget <- makeBudget systemClock 180
@@ -61,7 +64,18 @@ newHistoryBudget rpm
 -- outstanding server cooldown. Each client owns its own connection pool.
 newHistoryClientWithBudget :: HistoryBudget -> Maybe Credentials -> IO HistoryClient
 newHistoryClientWithBudget budget credentials =
-  HistoryClient budget <$> newHistoryManager <*> pure credentials
+  HistoryClient budget <$> manager <*> pure credentials
+  where
+    manager = (Right <$> newHistoryManager) `catches`
+      [ Handler (const failed :: HTTP.HttpException -> IO (Either HistoryError HTTP.Manager))
+      -- The proxy parser throws a wrapped content error before a request exists.
+      , Handler (\wrapped -> case HTTPInternal.unHttpExceptionContentWrapper wrapped of
+          HTTP.InvalidProxyEnvironmentVariable _ _ -> failed
+          _ -> throwIO wrapped)
+      , Handler (const failed :: IOException -> IO (Either HistoryError HTTP.Manager))
+      , Handler (const failed :: TLSException -> IO (Either HistoryError HTTP.Manager))
+      ]
+    failed = pure (Left HistoryTransportError)
 
 -- | Execute one authenticated US stock operation. Every GET shares the
 -- client's budget with 'fetchBars', 'fetchBasic' and 'fetchEvent', including continuations. Each turn
@@ -75,7 +89,7 @@ newHistoryClientWithBudget budget credentials =
 fetchStock :: HistoryClient -> StockCall a -> IO (Either HistoryError a)
 fetchStock (HistoryClient _ _ Nothing) _ = pure (Left MissingHistoryCredentials)
 fetchStock (HistoryClient budget manager credentials) call =
-  fetchStockCall budget (send manager credentials) call
+  withHistoryManager manager $ \ready -> fetchStockCall budget (send ready credentials) call
 
 -- | Fetch crypto, options, news or screener data. Only crypto history
 -- (bars, quotes and trades) can run without credentials. Each GET uses
@@ -95,7 +109,7 @@ fetchBasic (HistoryClient budget manager credentials) call = case (credentials, 
   (Nothing, _) -> pure (Left MissingHistoryCredentials)
   (Just _, _) -> run
   where
-    run = fetchBasicCall budget (send manager credentials) call
+    run = withHistoryManager manager $ \ready -> fetchBasicCall budget (send ready credentials) call
 
 -- | Fetch event contract prices, catalog data or corporate actions.
 -- Credentials are required. Every GET uses the same quota, deadlines,
@@ -110,7 +124,7 @@ fetchBasic (HistoryClient budget manager credentials) call = case (credentials, 
 fetchEvent :: HistoryClient -> EventCall a -> IO (Either HistoryError a)
 fetchEvent (HistoryClient _ _ Nothing) _ = pure (Left MissingHistoryCredentials)
 fetchEvent (HistoryClient budget manager credentials) call =
-  fetchEventCall budget (send manager credentials) call
+  withHistoryManager manager $ \ready -> fetchEventCall budget (send ready credentials) call
 
 -- | Fetch up to the supplied positive number of pages, in provider order.
 -- A token on the last page means more data remains. Use @nextMarketPage@
@@ -121,7 +135,12 @@ fetchBars :: HistoryClient -> Int -> HistoryRequest -> IO (Either HistoryError [
 fetchBars (HistoryClient _ _ Nothing) _ (StockBars _ _ _ _) =
   pure (Left MissingHistoryCredentials)
 fetchBars (HistoryClient budget manager credentials) count request =
-  fetchPages budget (send manager credentials) count request
+  withHistoryManager manager $ \ready -> fetchPages budget (send ready credentials) count request
+
+withHistoryManager :: Either HistoryError HTTP.Manager
+                   -> (HTTP.Manager -> IO (Either HistoryError a))
+                   -> IO (Either HistoryError a)
+withHistoryManager manager use = either (pure . Left) use manager
 
 send :: HTTP.Manager -> Maybe Credentials -> Transport
 send manager credentials target observe =
