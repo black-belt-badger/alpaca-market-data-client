@@ -2,7 +2,7 @@
 
 Import `Alpaca.Client` or `Alpaca.Client.History` for the calls and
 `Alpaca.MarketData.Stocks` for the input records and results. The
-[API contracts](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.0/src/docs/US-STOCKS.md)
+[API contracts](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.1/src/docs/US-STOCKS.md)
 describe the individual wire fields. Use the same call for HTTPS and
 offline replay.
 

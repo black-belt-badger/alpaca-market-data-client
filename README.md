@@ -25,7 +25,7 @@ local API clone containing that commit. Run these commands from the Client
 directory with an unused destination.
 
 ```sh
-api_rev=3c1efae72169b2e2447571ecb8dfd278afb20bda
+api_rev=43190adba5bc15c2a67a72dd777e4bb7f8005c71
 mkdir ../alpaca-market-data-api &&
   git -C "$API_REPO" archive "$api_rev" | tar -xf - -C ../alpaca-market-data-api
 ```

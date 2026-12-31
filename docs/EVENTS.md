@@ -3,7 +3,7 @@
 Import `Alpaca.Client` or `Alpaca.Client.History` and the API modules
 below. Each `EventCall` fixes the result type. See the [catalog
 example](../README.md#read-event-contracts-and-corporate-actions) and
-the [pinned API reference](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.0/src/docs/EVENTS.md)
+the [pinned API reference](https://hackage.haskell.org/package/alpaca-market-data-api-0.1.0.1/src/docs/EVENTS.md)
 for paths, wire types and limits.
 
 ```haskell
