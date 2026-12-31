@@ -18,6 +18,10 @@ language: Haskell2010
 ghc-options: -Wall
 extra-doc-files: [README.md, AGENTS.md, .agents/workflow-v1.md, CHANGELOG.md, docs/FIXTURE-PROVENANCE.md, docs/US-STOCKS.md, docs/BASIC-REST.md, docs/EVENTS.md, docs/WEBSOCKETS.md]
 extra-source-files:
+  - .python-guard.jsonl
+  - stack-python-guard.yaml
+  - stack-python-guard.yaml.lock
+  - scripts/check-python.sh
   - package.yaml
   - cabal.project
   - stack.yaml
