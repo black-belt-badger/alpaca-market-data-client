@@ -422,3 +422,23 @@ oracle only for the wire phase. The Demo reconciles the resulting
 `PASS` rows against its packaged REST, WebSocket and SSE inventories.
 Keep the independent wire fixtures and assertions in the Client with
 the runtime consumers they exercise.
+
+### Python guard
+
+CI compares the Git index and freshly built Cabal and Stack source
+distributions against the reviewed target policy in `.python-guard.jsonl`.
+The baseline covers the three independent wire peers, their three fixture
+modules, both manifest declarations for each file, and the launcher’s
+interpreter call, and two documented history commands. The launcher computes the peer script path from the
+selected suite. The Demo’s three compatibility entry points forward to
+that launcher and live in the peer files.
+
+From a clean checkout with the pinned API sibling present, set `BASE`
+to the full comparison commit and `OUT` to an absolute output directory.
+
+```sh
+cabal sdist --ignore-project --output-directory "$OUT/cabal"
+stack --system-ghc --no-install-ghc --lock-file=error-on-write sdist . --tar-dir "$OUT/stack"
+archive=alpaca-market-data-client-0.1.0.0.tar.gz
+bash scripts/check-python.sh "$BASE" "$OUT/cabal/$archive" "$OUT/stack/$archive"
+```
