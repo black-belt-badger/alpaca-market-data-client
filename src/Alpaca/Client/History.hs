@@ -53,8 +53,9 @@ newHistoryClient credentials = do
   newHistoryClientWithBudget budget credentials
 
 -- | Allocate a shared budget with a positive requests-per-minute ceiling.
--- Starts are evenly spaced. A lower positive server limit tightens the
--- ceiling for the lifetime of the budget.
+-- A nonpositive ceiling returns 'InvalidHistoryRequest'. A turn spaces
+-- the next start from the previous headers or failed attempt. A lower
+-- positive server limit tightens the ceiling for the lifetime of the budget.
 newHistoryBudget :: Int -> IO (Either HistoryError HistoryBudget)
 newHistoryBudget rpm
   | rpm <= 0 = pure (Left (InvalidHistoryRequest "requests per minute must be positive"))
@@ -129,7 +130,8 @@ fetchEvent (HistoryClient budget manager credentials) call =
 -- | Fetch up to the supplied positive number of pages, in provider order.
 -- A token on the last page means more data remains. Use @nextMarketPage@
 -- to resume. After pacing, each page has a 15 second transport deadline
--- and an 8 MiB body limit.
+-- and an 8 MiB body limit. Preserve the query and change only the cursor.
+-- Use UTC for instants. Prices retain the API’s decimal representation.
 -- On failure the entire call returns 'Left'. The client never retries a 429.
 fetchBars :: HistoryClient -> Int -> HistoryRequest -> IO (Either HistoryError [BarsPage])
 fetchBars (HistoryClient _ _ Nothing) _ (StockBars _ _ _ _) =

@@ -66,6 +66,17 @@ fetchPages budget send count request = fetch budget send (barsPlan count request
 
 -- | Supply replies in request order. Running out of replies before the end
 -- of the requested pages fails with 'MissingReplayPage'.
+--
+-- For example, with @OverloadedStrings@ and imports of "Alpaca.Client",
+-- "Alpaca.MarketData.Common" and "Alpaca.MarketData.Crypto" (for @Us@),
+-- this replays a single empty page without opening a connection.
+--
+-- @
+-- emptyBars :: Either HistoryError [BarsPage]
+-- emptyBars = replayBars [HistoryReply 200 [] "{\"bars\":{}}"] 1 request
+--   where
+--     request = CryptoBars Us (MarketQuery ["BTC/USD"] Nothing Nothing Nothing Nothing Nothing) (Minutes 1)
+-- @
 replayBars :: [HistoryReply] -> Int -> HistoryRequest -> Either HistoryError [BarsPage]
 replayBars replies count request = snd <$> replayBarsWithTargets replies count request
 
