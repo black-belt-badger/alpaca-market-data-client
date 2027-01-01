@@ -134,7 +134,7 @@ def request(peer, query, last):
     assert headers.get(b"Last-Event-Id") == (cursor(last).encode() if last else None)
 
 
-def run(exe, ctx, cert, scenario, attempts, expected, minimum=0):
+def run(supervisor, exe, ctx, cert, scenario, attempts, expected, minimum=0):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -142,7 +142,7 @@ def run(exe, ctx, cert, scenario, attempts, expected, minimum=0):
         env = {"PEER_PORT": str(listener.getsockname()[1]), "SSL_CERT_FILE": str(cert)}
         if scenario in ("proxy", "proxy-budget"):
             env.update(HTTPS_PROXY=PROXY, NO_PROXY=HOST)
-        with subprocess.Popen([exe, scenario], env=env, cwd=exe.parent, text=True,
+        with subprocess.Popen([supervisor, exe, scenario], env=env, cwd=exe.parent, text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             try:
                 previous = None
@@ -177,16 +177,20 @@ def run(exe, ctx, cert, scenario, attempts, expected, minimum=0):
                 out, err = proc.communicate("closed\n", timeout=5)
             finally:
                 if proc.poll() is None:
-                    proc.kill()
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=7)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
             assert proc.returncode == 0, (scenario, proc.returncode, out, err)
             assert out.splitlines() == expected, (scenario, out, expected)
             assert err.splitlines() == ["resolve", "socket", "connect"] * len(attempts), err
             print("PASS", scenario, len(attempts), "connection(s)", flush=True)
 
 
-def exercise(exe, ctx, cert, empty):
+def exercise(supervisor, exe, ctx, cert, empty):
     def check(name, reply, *expected, query="", last=None):
-        run(exe, ctx, empty if name == "untrusted" else cert, name, [(query, last, reply)], list(expected))
+        run(supervisor, exe, ctx, empty if name == "untrusted" else cert, name, [(query, last, reply)], list(expected))
 
     rows = [event(i, kind) for i, kind in enumerate(variants(), 1)]
     assert len(rows) == 16
@@ -233,7 +237,7 @@ def exercise(exe, ctx, cert, empty):
     ):
         before = (OPEN + b"\r\n" + first if name == "live" else
                   response(first, b"X-RateLimit-Limit: 15\r\n"))
-        run(exe, ctx, cert, name,
+        run(supervisor, exe, ctx, cert, name,
             [(initial, header, before), (resumed, None if name == "time" else 2, response(repeated))],
             ["opened", line(a), line(b), "gap ActionTruncated 2", "opened", line(c), line(d), "4 " + SUCCESS],
             minimum=2.95 if name == "live" else 3.95)
@@ -260,9 +264,9 @@ def exercise(exe, ctx, cert, empty):
     throttled = ("", None, response(b"private", QUOTA, 429))
     reason = ("0 Left (ActionRateLimited (RateLimit {requestsPerMinute = Nothing, "
               "requestsRemaining = Just 0, resetEpochSeconds = Just 1700000004}))")
-    run(exe, ctx, cert, "quota", [throttled, ("", None, response(b"", status=403))],
+    run(supervisor, exe, ctx, cert, "quota", [throttled, ("", None, response(b"", status=403))],
         [reason, "0 Left (ActionStatus 403)"], minimum=3.95)
-    run(exe, ctx, cert, "waiting", [throttled], [reason, "cancelled"])
+    run(supervisor, exe, ctx, cert, "waiting", [throttled], [reason, "cancelled"])
     check("untrusted", b"", "0 Left ActionTransportError")
     check("bad-length", OPEN + b"Content-Length: nope\r\n\r\n", "0 Left ActionTransportError")
     check("wrong-type", response(b"private", media=b"Content-Type: text/plain\r\n"), "0 Left ActionContentType")
@@ -280,13 +284,13 @@ def main():
     if len(sys.argv) == 1:
         os.chdir(ROOT)
         os.execvp("runghc", ["runghc", "-Wall", "-Werror", "scripts/CheckRuntimes.hs", "actions"])
-    if sys.argv[1] != "--prepared" or len(sys.argv) != 4:
+    if sys.argv[1] != "--prepared" or len(sys.argv) != 5:
         raise SystemExit("Use scripts/check-runtimes.sh to launch the runtime suite")
-    work, exe = map(Path, sys.argv[2:4])
+    work, exe, supervisor = map(Path, sys.argv[2:])
     ctx, cert = server(work)
     empty = work / "empty.pem"
     empty.touch()
-    exercise(exe, ctx, cert, empty)
+    exercise(supervisor, exe, ctx, cert, empty)
 
 
 if __name__ == "__main__":

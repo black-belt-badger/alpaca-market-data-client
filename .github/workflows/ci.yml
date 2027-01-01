@@ -61,4 +61,6 @@ jobs:
           mkdir ../unpacked
           tar -xzf "$RUNNER_TEMP"/cabal-sdist/alpaca-market-data-client-*.tar.gz --strip-components=1 -C ../unpacked
           cd ../unpacked
+          stack --stack-yaml stack-runtime-tools.yaml --system-ghc --no-install-ghc \
+            --lock-file error-on-write build --no-copy-bins interactive-process
           sh scripts/check-runtimes.sh
