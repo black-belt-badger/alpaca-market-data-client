@@ -133,8 +133,8 @@ fetchEvent (HistoryClient budget manager credentials) call =
   withHistoryManager manager $ \ready -> fetchEventCall budget (send ready credentials) call
 
 -- | Fetch up to the supplied positive number of pages, in provider order.
--- A token on the last page means more data remains. For the last
--- @BarsPage@ and original @MarketQuery@, use
+-- A token on the last page lets you request another page, which may be
+-- empty. For the last @BarsPage@ and original @MarketQuery@, use
 -- @nextMarketPage (unBarsPage page) query@ from "Alpaca.MarketData.Common".
 -- A 'Just' result supplies the next query for the same request.
 -- Before resuming, check the cursor against previous calls and enforce a
