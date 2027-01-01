@@ -59,7 +59,7 @@ runSuite root work suite = case suite of
       , "--lock-file", "error-on-write"
       , "exec", "--", "ghc", "-Wall", "-Werror", "-threaded", "-hide-all-packages"
       , "-package", "base", "-package", "async", "-package", "bytestring"
-      , "-package", "unix", "-package", "interactive-process"
+      , "-package", "process", "-package", "unix", "-package", "interactive-process"
       , "-outputdir", work </> "obj-supervisor"
       , root </> "scripts/SuperviseActions.hs", "-o", supervisor
       ]
