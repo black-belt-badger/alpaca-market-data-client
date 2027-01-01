@@ -1,0 +1,8 @@
+snapshot: lts-24.67
+compiler: ghc-9.10.3
+require-stack-version: "== 3.11.1"
+packages: []
+extra-deps:
+- git: https://github.com/black-belt-badger/haskell-verification-tools.git
+  commit: 1fc016d2a3bc2affd465adaeb7d5f0831f7fef71
+  subdirs: [interactive-process]

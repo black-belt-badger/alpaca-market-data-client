@@ -53,13 +53,23 @@ build root work source deps flags mode = do
 runSuite :: FilePath -> FilePath -> String -> IO ()
 runSuite root work suite = case suite of
   "actions" -> do
+    let supervisor = work </> "supervise-actions"
+    callProcess "stack"
+      [ "--stack-yaml", "stack-runtime-tools.yaml", "--system-ghc", "--no-install-ghc"
+      , "--lock-file", "error-on-write"
+      , "exec", "--", "ghc", "-Wall", "-Werror", "-threaded", "-hide-all-packages"
+      , "-package", "base", "-package", "async", "-package", "bytestring"
+      , "-package", "process", "-package", "unix", "-package", "interactive-process"
+      , "-outputdir", work </> "obj-supervisor"
+      , root </> "scripts/SuperviseActions.hs", "-o", supervisor
+      ]
     forM_ modes $ \mode -> do
       exe <- build root work "Actions" ["bytestring", "time", "text"] ["-rtsopts"] mode
       probe work exe ["+RTS", "-M48m", "-RTS"] [] 10
         ["opened", "1 redemption_corporateaction_event Update"]
         (mode ++ " validation and replay without network entry")
       proxyProbes work exe mode
-    peer "actions" [work, work </> "threaded"]
+    peer "actions" [work, work </> "threaded", supervisor]
   "stream" -> do
     forM_ modes $ \mode -> do
       exe <- build root work "Main" [] [] mode

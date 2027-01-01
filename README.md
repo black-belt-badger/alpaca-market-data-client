@@ -39,6 +39,8 @@ or live service.
 ```sh
 stack test --lock-file error-on-write --ghc-options=-Werror
 cabal test all --offline --enable-tests --ghc-options=-Werror
+stack --stack-yaml stack-runtime-tools.yaml --system-ghc --no-install-ghc \
+  --lock-file error-on-write build --no-copy-bins interactive-process
 sh scripts/check-runtimes.sh
 cabal check
 cabal sdist --ignore-project
@@ -65,7 +67,10 @@ early stop, callback exceptions and socket cleanup on the threaded runtime.
 The peer checks the WebSocket Close frame, TLS shutdown and TCP EOF. One
 case deliberately withholds the Close reply. The
 [SSE peer](#packaged-runtime-checks) verifies the streaming host,
-authentication, filters, all 16 variants, throttling, recovery and release.
+authentication, filters, all 16 variants, throttling, recovery and release. A
+threaded Haskell supervisor owns the actions consumer process and forwards
+its stdout, stderr and closure confirmation. This phase also needs Linux
+pidfds. Prepare the supervisor package before entering the namespace.
 
 ## Link a downstream executable
 
