@@ -124,21 +124,21 @@ def confirm_closed(s):
         assert raw.recv(1) == b""
 
 
-def check_peer(exe, ctx, cert, market, scenario, expected):
+def check_peer(supervisor, exe, ctx, cert, market, scenario, expected):
     def handle(tls):
         assert scenario != "untrusted", "accepted an untrusted certificate"
         session(tls, market, scenario)
 
-    check_connections(exe, ctx, cert, market, scenario, [handle], ["threaded", *expected])
+    check_connections(supervisor, exe, ctx, cert, market, scenario, [handle], ["threaded", *expected])
 
 
-def check_connections(exe, ctx, cert, market, scenario, peers, expected, *, raw_peer=None):
+def check_connections(supervisor, exe, ctx, cert, market, scenario, peers, expected, *, raw_peer=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         listener.settimeout(10)
         env = {"PEER_PORT": str(listener.getsockname()[1]), "SSL_CERT_FILE": str(cert)}
-        with subprocess.Popen([exe, market, scenario], env=env, text=True, cwd=exe.parent,
+        with subprocess.Popen([supervisor, "120", exe, market, scenario], env=env, text=True, cwd=exe.parent,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as proc:
             try:
@@ -159,7 +159,11 @@ def check_connections(exe, ctx, cert, market, scenario, peers, expected, *, raw_
                 out, err = proc.communicate("closed\n", timeout=10)
             finally:
                 if proc.poll() is None:
-                    proc.kill()
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=7)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
             assert proc.returncode == 0, (proc.returncode, out, err)
             assert out.splitlines() == expected, out
             assert err.splitlines() == ["resolve", "socket", "connect"] * len(peers), err
@@ -530,30 +534,31 @@ def main():
     if len(sys.argv) == 1:
         os.chdir(ROOT)
         os.execvp("runghc", ["runghc", "-Wall", "-Werror", "scripts/CheckRuntimes.hs", "stream"])
-    if sys.argv[1] != "--prepared" or len(sys.argv) != 5:
+    if sys.argv[1] != "--prepared" or len(sys.argv) != 6:
         raise SystemExit("Use scripts/check-runtimes.sh to launch the runtime suite")
     work, exe = map(Path, sys.argv[2:4])
+    phase, supervisor = sys.argv[4], Path(sys.argv[5])
     ctx, cert = server(work)
-    if sys.argv[4] == "basic":
+    if phase == "basic":
         empty = work / "empty.pem"
         empty.touch()
-        check_peer(exe, ctx, empty, "stock", "untrusted", ["Left StreamHandshakeFailed"])
-        check_peer(exe, ctx, cert, "stock", "ack", ["Subscribed", "Right ()"])
-        check_peer(exe, ctx, cert, "stock", "silent", ["Subscribed", "bar", "Right ()"])
-        check_peer(exe, ctx, cert, "stock", "throw", ["Subscribed", "listener exception"])
+        check_peer(supervisor, exe, ctx, empty, "stock", "untrusted", ["Left StreamHandshakeFailed"])
+        check_peer(supervisor, exe, ctx, cert, "stock", "ack", ["Subscribed", "Right ()"])
+        check_peer(supervisor, exe, ctx, cert, "stock", "silent", ["Subscribed", "bar", "Right ()"])
+        check_peer(supervisor, exe, ctx, cert, "stock", "throw", ["Subscribed", "listener exception"])
         for market in MARKETS:
-            check_peer(exe, ctx, cert, market, "bar", ["Subscribed", "bar", "Right ()"])
+            check_peer(supervisor, exe, ctx, cert, market, "bar", ["Subscribed", "bar", "Right ()"])
         return
-    if sys.argv[4] != "typed":
+    if phase != "typed":
         raise SystemExit("Unknown stream phase")
     for market in TYPED_MARKETS:
         peer, expected = matrix(market)
-        check_connections(exe, ctx, cert, market, "matrix", [peer], expected)
+        check_connections(supervisor, exe, ctx, cert, market, "matrix", [peer], expected)
     for scenario in ("drop", "slow"):
-        check_connections(exe, ctx, cert, "options", "options-reconnect",
+        check_connections(supervisor, exe, ctx, cert, "options", "options-reconnect",
                           [lambda s: option_peer(s, scenario), lambda s: option_peer(s, "restored")],
                           ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
-    check_connections(exe, ctx, cert, "options", "cancel",
+    check_connections(supervisor, exe, ctx, cert, "options", "cancel",
                       [lambda s: option_peer(s, "cancel"), lambda s: option_peer(s, "stop")],
                       ["cancelled and released", "Right ()"])
     for scenario, failure in {
@@ -564,16 +569,16 @@ def main():
         "malformed": "InvalidStreamFrame",
         "oversized": "InvalidStreamFrame",
     }.items():
-        check_connections(exe, ctx, cert, "options", scenario, [lambda s: option_peer(s, scenario)],
+        check_connections(supervisor, exe, ctx, cert, "options", scenario, [lambda s: option_peer(s, scenario)],
                           ["Left " + failure])
-    check_connections(exe, ctx, cert, "iex", "update", [update_peer, restored_peer],
+    check_connections(supervisor, exe, ctx, cert, "iex", "update", [update_peer, restored_peer],
                       ["auth", "ack-old", "old trade", "ack-removal", "limit",
                        "ack-new", "gap", "auth", "ack-restored", "Right ()"])
-    check_connections(exe, ctx, cert, "iex", "cancel",
+    check_connections(supervisor, exe, ctx, cert, "iex", "cancel",
                       [lambda s: cancel_peer(s, stop=False), lambda s: cancel_peer(s, stop=True)],
                       ["cancelled and released", "Right ()"])
     for cut in ("boundary", "frame", "record"):
-        check_connections(exe, ctx, cert, "iex", "drop-" + cut,
+        check_connections(supervisor, exe, ctx, cert, "iex", "drop-" + cut,
                           [lambda s: drop_peer(s, restored=False, cut=cut),
                            lambda s: drop_peer(s, restored=True)],
                           ["auth", "ack-old", "gap", "auth", "ack-restored", "Right ()"])
@@ -585,7 +590,7 @@ def main():
         else:
             peers += [lambda s: drop_peer(s, restored=True)]
             expected += ["gap", "auth", "ack-restored", "Right ()"]
-        check_connections(exe, ctx, cert, "iex", "drop-tls-" + cut, peers, expected,
+        check_connections(supervisor, exe, ctx, cert, "iex", "drop-tls-" + cut, peers, expected,
                           raw_peer=lambda s: interrupt_tls_handshake(s, ctx, cut))
     failures = {
         "key": ["Left (StreamRejected InvalidCredentials)"],
@@ -598,7 +603,7 @@ def main():
         "ack-timeout": ["gap", "Right ()"],
     }
     for scenario, expected in failures.items():
-        check_connections(exe, ctx, cert, "iex", scenario, [lambda s: fail_peer(s, scenario)], expected)
+        check_connections(supervisor, exe, ctx, cert, "iex", scenario, [lambda s: fail_peer(s, scenario)], expected)
 
 
 
