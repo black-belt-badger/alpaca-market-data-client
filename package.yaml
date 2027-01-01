@@ -42,7 +42,7 @@ extra-source-files:
   - test/runtime/Main.hs
   - test/runtime/Market.hs
   - test/runtime/loopback.c
-  - scripts/SuperviseActions.hs
+  - scripts/SupervisePeer.hs
   - stack-runtime-tools.yaml
   - stack-runtime-tools.yaml.lock
 dependencies:

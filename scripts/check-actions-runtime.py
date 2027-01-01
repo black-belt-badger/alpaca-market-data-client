@@ -142,7 +142,7 @@ def run(supervisor, exe, ctx, cert, scenario, attempts, expected, minimum=0):
         env = {"PEER_PORT": str(listener.getsockname()[1]), "SSL_CERT_FILE": str(cert)}
         if scenario in ("proxy", "proxy-budget"):
             env.update(HTTPS_PROXY=PROXY, NO_PROXY=HOST)
-        with subprocess.Popen([supervisor, exe, scenario], env=env, cwd=exe.parent, text=True,
+        with subprocess.Popen([supervisor, "75", exe, scenario], env=env, cwd=exe.parent, text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             try:
                 previous = None

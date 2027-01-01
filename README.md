@@ -68,9 +68,10 @@ The peer checks the WebSocket Close frame, TLS shutdown and TCP EOF. One
 case deliberately withholds the Close reply. The
 [SSE peer](#packaged-runtime-checks) verifies the streaming host,
 authentication, filters, all 16 variants, throttling, recovery and release. A
-threaded Haskell supervisor owns the actions consumer process and forwards
-its stdout, stderr and closure confirmation. This phase also needs Linux
-pidfds. Prepare the supervisor package before entering the namespace.
+threaded Haskell supervisor owns the actions and WebSocket consumer processes
+and forwards their stdout, stderr and closure confirmations. These phases
+also need Linux pidfds. Prepare the supervisor package before entering the
+namespace.
 
 ## Link a downstream executable
 
