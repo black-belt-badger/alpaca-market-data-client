@@ -73,7 +73,7 @@ fetchPages budget send count request = fetch budget send (barsPlan count request
 --
 -- @
 -- emptyBars :: Either HistoryError [BarsPage]
--- emptyBars = replayBars [HistoryReply 200 [] "{\"bars\":{}}"] 1 request
+-- emptyBars = replayBars [HistoryReply 200 [] "{\\"bars\\":{},\\"next_page_token\\":null}"] 1 request
 --   where
 --     request = CryptoBars Us (MarketQuery ["BTC/USD"] Nothing Nothing Nothing Nothing Nothing) (Minutes 1)
 -- @
