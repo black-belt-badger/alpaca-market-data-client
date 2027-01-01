@@ -5,7 +5,6 @@ module Main (main) where
 import Control.Concurrent (myThreadId, throwTo)
 import Control.Concurrent.Async (race, wait, withAsync)
 import Control.Exception (AsyncException(UserInterrupt), bracket)
-import Control.Monad (unless)
 import qualified Data.ByteString as B
 import System.Environment (getArgs)
 import System.Exit (exitWith)
