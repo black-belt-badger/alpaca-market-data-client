@@ -96,7 +96,7 @@ data StreamFailure
   | StreamRejected ProtocolProblem -- ^ Provider rejection classified without the raw server message.
   | StreamDisconnected -- ^ Connection failed or closed, or replay ran out of frames.
   | StreamTimedOut -- ^ A local deadline expired.
-  | StreamHandshakeFailed -- ^ TLS or WebSocket negotiation failed.
+  | StreamHandshakeFailed -- ^ WebSocket handshake or TLS failure, including TLS errors after setup.
   deriving (Eq, Show)
 
 type Session = ExceptT StreamFailure IO

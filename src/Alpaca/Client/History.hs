@@ -128,8 +128,11 @@ fetchEvent (HistoryClient budget manager credentials) call =
   withHistoryManager manager $ \ready -> fetchEventCall budget (send ready credentials) call
 
 -- | Fetch up to the supplied positive number of pages, in provider order.
--- A token on the last page means more data remains. Use @nextMarketPage@
--- to resume. After pacing, each page has a 15 second transport deadline
+-- A token on the last page means more data remains. For the last
+-- @BarsPage@ and original @MarketQuery@, use
+-- @nextMarketPage (unBarsPage page) query@ from "Alpaca.MarketData.Common".
+-- A 'Just' result supplies the next query for the same request.
+-- After pacing, each page has a 15 second transport deadline
 -- and an 8 MiB body limit. Preserve the query and change only the cursor.
 -- Use UTC for instants. Prices retain the API’s decimal representation.
 -- On failure the entire call returns 'Left'. The client never retries a 429.
