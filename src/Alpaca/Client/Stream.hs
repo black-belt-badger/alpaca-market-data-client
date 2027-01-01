@@ -86,12 +86,18 @@ data StreamControl
   deriving (Eq, Show)
 
 -- | Diagnostics exclude authentication bytes, server text and raw frames.
+-- In 'streamMarketData' and 'replayMarketData', a rejected input batch
+-- generally gives 'InvalidStreamFrame', even for well-formed data received
+-- before authentication. When the rejected frame decodes as a single
+-- subscription acknowledgement or success control, the client can instead
+-- identify 'SubscriptionMismatch' or 'UnexpectedStreamMessage' respectively.
+-- The minute-bar interface checks the handshake and event sequence directly.
 data StreamFailure
   = InvalidStreamRequest -- ^ Invalid feed, symbols, change, retry budget or outgoing frame.
   | StreamRequiresThreadedRuntime -- ^ Relink the executable with @-threaded@.
   | StreamAlreadyRunning -- ^ Another live call in this process holds this feed.
-  | InvalidStreamFrame -- ^ Malformed, oversized or incorrectly encoded input.
-  | UnexpectedStreamMessage -- ^ Message not allowed in this protocol phase.
+  | InvalidStreamFrame -- ^ Invalid encoding, excessive size or rejected batch.
+  | UnexpectedStreamMessage -- ^ An unexpected control or event in the session sequence.
   | SubscriptionMismatch -- ^ Unexpected acknowledgement or unrequested minute-bar symbol.
   | StreamRejected ProtocolProblem -- ^ Provider rejection classified without the raw server message.
   | StreamDisconnected -- ^ Connection failed or closed, or replay ran out of frames.

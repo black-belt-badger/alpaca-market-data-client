@@ -198,7 +198,7 @@ data HistoryError
   | RateLimited RateLimit -- ^ HTTP 429 with the available quota fields.
   | HistoryBodyTooLarge -- ^ The encoded or decoded response exceeded 8 MiB.
   | MalformedHistoryPage -- ^ The 200 response failed the selected schema.
-  | RepeatedPageToken -- ^ A cursor already used in this traversal.
+  | RepeatedPageToken -- ^ A cursor repeated within this call, including its initial cursor.
   | MissingReplayPage -- ^ No supplied reply for a required request.
   deriving (Eq, Show)
 
