@@ -35,10 +35,14 @@ import Alpaca.MarketData.Stocks
 -- | All filters, including feed and adjustments, apply to every page.
 data HistoryRequest
   = StockBars MarketQuery Timeframe [StockAdjustment] (Maybe StockFeed)
+    -- ^ US equities by query and interval. Empty adjustments and 'Nothing'
+    -- omit those filters. The provider chooses the default feed and checks access.
   | CryptoBars CryptoLocation MarketQuery Timeframe
+    -- ^ Crypto bars at a venue, with the supplied query and interval.
+    -- Public history can be read without credentials.
   deriving (Eq)
 
--- Query values can contain opaque page tokens.
+-- | Hide query values, including opaque page tokens.
 instance Show HistoryRequest where
   show StockBars {} = "StockBars <redacted>"
   show CryptoBars {} = "CryptoBars <redacted>"
@@ -90,6 +94,7 @@ data StockCall a where
   -- | Exchange descriptions for the selected feed.
   GetStockMetaExchanges :: Maybe LatestFeed -> StockCall StockExchanges
 
+-- | Hide all request arguments, including any continuation token.
 instance Show (StockCall a) where
   show _ = "StockCall <redacted>"
 
@@ -143,6 +148,7 @@ data BasicCall a where
   -- | Stock or crypto gainers and losers, with an optional count per side (1–50).
   GetMovers :: MarketType -> Maybe Int -> BasicCall Movers
 
+-- | Hide all request arguments, including any continuation token.
 instance Show (BasicCall a) where
   show _ = "BasicCall <redacted>"
 
@@ -178,6 +184,7 @@ data EventCall a where
   -- and securities. Even processed actions can lack an ex-date or CUSIP.
   GetCorporateActions :: Int -> ActionQuery -> EventCall [ActionPage]
 
+-- | Hide all request arguments, including any continuation token.
 instance Show (EventCall a) where
   show _ = "EventCall <redacted>"
 
@@ -191,18 +198,19 @@ data HistoryError
   | RateLimited RateLimit -- ^ HTTP 429 with the available quota fields.
   | HistoryBodyTooLarge -- ^ The encoded or decoded response exceeded 8 MiB.
   | MalformedHistoryPage -- ^ The 200 response failed the selected schema.
-  | RepeatedPageToken -- ^ A cursor already used in this traversal.
+  | RepeatedPageToken -- ^ A cursor repeated within this call, including its initial cursor.
   | MissingReplayPage -- ^ No supplied reply for a required request.
   deriving (Eq, Show)
 
 -- | Final HTTP status, response headers and strict body after content
 -- decoding. Replay does not decompress or make network requests.
 data HistoryReply = HistoryReply Int ResponseHeaders ByteString
+  -- ^ Supply one reply per GET, including each continuation.
 
 -- | Per-minute quota and absolute Unix reset in seconds. Missing or
 -- malformed fields are 'Nothing'.
 data RateLimit = RateLimit
-  { requestsPerMinute :: Maybe Integer
-  , requestsRemaining :: Maybe Integer
-  , resetEpochSeconds :: Maybe Integer
+  { requestsPerMinute :: Maybe Integer -- ^ Advertised request limit per minute.
+  , requestsRemaining :: Maybe Integer -- ^ Requests left in this window.
+  , resetEpochSeconds :: Maybe Integer -- ^ Reset instant in seconds since the Unix epoch, UTC.
   } deriving (Eq, Show)

@@ -27,3 +27,21 @@ There are currently no delegated approvals. To delegate, Marek records a
 dated decision on the owning issue naming the person, role, projects,
 decisions granted, limits and decisions reserved to him. Link that decision
 here. Record changes and withdrawals here and on the issue.
+
+## Haskell conventions
+
+Use two spaces, explicit library export lists and explicit top-level signatures.
+Keep types on record fields. Document public values, constructors, selectors and
+unusual instances at their definitions, including those exposed through a
+facade. Give non-obvious operations a short example using public imports.
+
+Keep pure request and response contracts in the API, transport in the Client
+and terminal output in the Demo. Validate input, retain typed failures and
+keep credentials and continuation tokens out of diagnostics. Describe defaults,
+units, precision, feed restrictions, pagination, cancellation and callback
+ordering where they affect the caller.
+
+Use the locked build in the README with `-Wmissing-signatures -Werror`.
+Compare the generated Haddock and Hoogle output with the previous revision.
+Compile examples as a downstream application and check re-exports against the
+API source. A module coverage percentage can miss undocumented fields.

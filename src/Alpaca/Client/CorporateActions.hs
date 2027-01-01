@@ -74,6 +74,7 @@ synchronousFailure failure e = case fromException e :: Maybe SomeAsyncException 
 -- body chunks. Empty chunks are harmless. End of list models HTTP body
 -- completion. Keep the headers and body private.
 data ActionReply = ActionReply Int ResponseHeaders [ByteString]
+  -- ^ Status, headers and body chunks in arrival order. Records can span chunks.
 
 -- | Notifications run synchronously in wire order. Only 'ActionReceived'
 -- can advance the checkpoint. A gap does not guarantee replay availability.
@@ -83,6 +84,7 @@ data ActionNotice
   | ActionGap ActionFailure (Maybe EventId) -- ^ Interruption and last success, even on exhaustion.
   deriving (Eq)
 
+-- | Show quota or gap reason, hiding event contents and identifiers.
 instance Show ActionNotice where
   show (ActionOpened quota) = "ActionOpened " ++ show quota
   show (ActionReceived _) = "ActionReceived <redacted>"
@@ -94,9 +96,10 @@ instance Show ActionNotice where
 -- recovery from cancellation or process failure.
 data ActionResult = ActionResult
   { actionCheckpoint :: Maybe EventId -- ^ Last successful JSON event ID, or the supplied checkpoint.
-  , actionOutcome :: Either ActionFailure ()
+  , actionOutcome :: Either ActionFailure () -- ^ Terminal failure or a clean stop or completion.
   } deriving (Eq)
 
+-- | Show the outcome without revealing the checkpoint.
 instance Show ActionResult where
   show result = "ActionResult <redacted> " ++ show (actionOutcome result)
 
@@ -112,7 +115,7 @@ data ActionFailure
   | ActionDisconnected -- ^ Lost connection or unexpected end of stream.
   | ActionTimedOut -- ^ Opening or reading took too long.
   | ActionTruncated -- ^ Incomplete record or interrupted HTTP body.
-  | ActionInvalidUTF8
+  | ActionInvalidUTF8 -- ^ An SSE record contains invalid UTF-8.
   | ActionRecordTooLarge -- ^ Over 1 MiB before a blank line.
   | ActionMalformedEvent -- ^ Invalid JSON, unknown type or bad payload.
   | ActionSelectionMismatch -- ^ New emission outside the requested selection.

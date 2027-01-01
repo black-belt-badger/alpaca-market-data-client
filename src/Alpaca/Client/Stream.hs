@@ -15,7 +15,9 @@
 --
 -- Events run synchronously on the reader thread. Keep callbacks short and
 -- return 'StopSubscriptions' or 'Stop' for a normal exit.
--- Callback exceptions propagate to the caller.
+-- Callback exceptions propagate to the caller. For the feed choices see
+-- @StreamFeed@ in "Alpaca.Streaming.MarketData". The bar fields are in
+-- "Alpaca.Streaming.Events" and protocol rejections in "Alpaca.Streaming.Session".
 module Alpaca.Client.Stream
   ( streamBars, replayStream
   , streamMarketData, replayMarketData
@@ -71,7 +73,10 @@ import qualified Alpaca.Streaming.WebSocket as Basic
 
 -- | 'PossibleGap' signals a lost connection, including the final failed
 -- attempt. Subscribing again restores interest but cannot recover missed bars.
-data BarEvent = Subscribed | MinuteBarReceived MarketBar | PossibleGap
+data BarEvent
+  = Subscribed -- ^ The server confirmed the requested symbols for this connection.
+  | MinuteBarReceived MarketBar -- ^ A one-minute bar for a requested symbol.
+  | PossibleGap -- ^ Data may be missing. Reconcile from history if needed.
   deriving (Eq, Show)
 
 -- | Decide how to proceed after each event.
@@ -81,17 +86,23 @@ data StreamControl
   deriving (Eq, Show)
 
 -- | Diagnostics exclude authentication bytes, server text and raw frames.
+-- In 'streamMarketData' and 'replayMarketData', a rejected input batch
+-- generally gives 'InvalidStreamFrame', even for well-formed data received
+-- before authentication. When the rejected frame decodes as a single
+-- subscription acknowledgement or success control, the client can instead
+-- identify 'SubscriptionMismatch' or 'UnexpectedStreamMessage' respectively.
+-- The minute-bar interface checks the handshake and event sequence directly.
 data StreamFailure
-  = InvalidStreamRequest
+  = InvalidStreamRequest -- ^ Invalid feed, symbols, change, retry budget or outgoing frame.
   | StreamRequiresThreadedRuntime -- ^ Relink the executable with @-threaded@.
   | StreamAlreadyRunning -- ^ Another live call in this process holds this feed.
-  | InvalidStreamFrame
-  | UnexpectedStreamMessage
-  | SubscriptionMismatch
-  | StreamRejected ProtocolProblem
-  | StreamDisconnected
-  | StreamTimedOut
-  | StreamHandshakeFailed
+  | InvalidStreamFrame -- ^ Invalid encoding, excessive size or rejected batch.
+  | UnexpectedStreamMessage -- ^ An unexpected control or event in the session sequence.
+  | SubscriptionMismatch -- ^ Unexpected acknowledgement or unrequested minute-bar symbol.
+  | StreamRejected ProtocolProblem -- ^ Provider rejection classified without the raw server message.
+  | StreamDisconnected -- ^ Connection failed or closed, or replay ran out of frames.
+  | StreamTimedOut -- ^ A local deadline expired.
+  | StreamHandshakeFailed -- ^ WebSocket handshake or TLS failure, including TLS errors after setup.
   deriving (Eq, Show)
 
 type Session = ExceptT StreamFailure IO
@@ -157,9 +168,9 @@ withReplay wrap (frames : _) session = do
 -- An empty replacement clears all subscriptions. An invalid replacement
 -- ends the call with 'InvalidStreamRequest' before sending it.
 data SubscriptionControl
-  = KeepSubscriptions
-  | ReplaceSubscriptions [(StreamChannel, [Text])]
-  | StopSubscriptions
+  = KeepSubscriptions -- ^ Keep the current desired channels and symbols.
+  | ReplaceSubscriptions [(StreamChannel, [Text])] -- ^ Set the complete desired subscription.
+  | StopSubscriptions -- ^ End successfully, skipping the rest of the batch.
   deriving (Eq, Show)
 
 -- | Open a Basic stock, crypto, indicative options, news, Kalshi or FAKEPACA
