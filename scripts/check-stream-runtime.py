@@ -138,7 +138,7 @@ def check_connections(supervisor, exe, ctx, cert, market, scenario, peers, expec
         listener.listen()
         listener.settimeout(10)
         env = {"PEER_PORT": str(listener.getsockname()[1]), "SSL_CERT_FILE": str(cert)}
-        with subprocess.Popen([supervisor, "120", exe, market, scenario], env=env, text=True, cwd=exe.parent,
+        with subprocess.Popen([supervisor, "confirmed", "120", exe, market, scenario], env=env, text=True, cwd=exe.parent,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as proc:
             try:
