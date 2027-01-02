@@ -26,8 +26,7 @@ main = do
   stack ["build", "alpaca-market-data-client:lib", "--ghc-options=-Werror"]
   bracket (mkdtemp (root </> ".stack-work" </> "runtime-")) removeDirectoryRecursive $ \work -> do
     let supervisor = work </> "supervise-peer"
-    when (any (/= "history") suites) $
-      buildSupervisor root work supervisor
+    buildSupervisor root work supervisor
     forM_ suites $ \suite -> do
       let directory = work </> suite
       createDirectory directory
@@ -92,7 +91,7 @@ runSuite root work supervisor suite = case suite of
   "history" -> forM_ modes $ \mode -> do
     exe <- build root work "History" ["time", "text", "containers"]
       ["-i" ++ (root </> "test/runtime"), "-optc-DHISTORY_PEER"] mode
-    peer "history" [work, exe, mode]
+    peer "history" [work, exe, mode, supervisor]
   _ -> die "Unknown runtime suite"
 
 -- Only the independent wire oracles launch under Python.

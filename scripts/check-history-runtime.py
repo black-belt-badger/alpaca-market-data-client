@@ -71,13 +71,13 @@ def compressed(body):
     return response(body=body, headers=b"Content-Encoding: GZip\r\n")
 
 
-def exercise(exe, ctx, cert, market, scenario, replies, expected, targets=None):
+def exercise(supervisor, exe, ctx, cert, market, scenario, replies, expected, targets=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         listener.settimeout(8)
         env = {"PEER_PORT": str(listener.getsockname()[1]), "SSL_CERT_FILE": str(cert)}
-        with subprocess.Popen([exe, market, scenario], env=env, cwd=exe.parent, text=True,
+        with subprocess.Popen([supervisor, "natural-exit", "120", exe, market, scenario], env=env, cwd=exe.parent, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             try:
                 previous = None
@@ -123,7 +123,11 @@ def exercise(exe, ctx, cert, market, scenario, replies, expected, targets=None):
                 out, err = proc.communicate(timeout=6)
             finally:
                 if proc.poll() is None:
-                    proc.kill()
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=7)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
             assert proc.returncode == 0, (proc.returncode, out, err)
             assert targets is None or index == len(targets)
             assert out.splitlines() == expected, out
@@ -137,13 +141,14 @@ def main():
     if len(sys.argv) == 1:
         os.chdir(ROOT)
         os.execvp("runghc", ["runghc", "-Wall", "-Werror", "scripts/CheckRuntimes.hs", "history"])
-    if sys.argv[1] != "--prepared" or len(sys.argv) != 5:
+    if sys.argv[1] != "--prepared" or len(sys.argv) != 6:
         raise SystemExit("Use scripts/check-runtimes.sh to launch the runtime suite")
     work, exe = map(Path, sys.argv[2:4])
     ctx, cert = server(work)
-    threaded = sys.argv[4] == "threaded"
+    mode, supervisor = sys.argv[4], Path(sys.argv[5])
+    threaded = mode == "threaded"
     def check(scenario, replies, *expected, market="crypto", targets=None):
-        exercise(exe, ctx, cert, market, scenario, replies, list(expected), targets)
+        exercise(supervisor, exe, ctx, cert, market, scenario, replies, list(expected), targets)
 
     check_stocks(check, response, INTERIM, LIMIT, threaded)
     check_basic(check, response, INTERIM, LIMIT, threaded)
